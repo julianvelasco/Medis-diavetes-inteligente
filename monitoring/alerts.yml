@@ -1,0 +1,197 @@
+groups:
+  - name: api_sla
+    interval: 30s
+    rules:
+      - alert: APIHighErrorRate
+        expr: |
+          sum(rate(http_requests_total{status_group="5xx"}[5m]))
+          / sum(rate(http_requests_total[5m])) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+          team: backend
+        annotations:
+          summary: "API error rate exceeds 5%"
+          description: "API error rate is {{ $value | humanizePercentage }} over the last 5 minutes. Threshold: 5%."
+
+      - alert: APIHighLatencyP95
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(http_request_duration_seconds_bucket[5m])) by (le, handler)
+          ) > 1
+        for: 5m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "API P95 latency exceeds 1 second"
+          description: "P95 latency for {{ $labels.handler }} is {{ $value | humanizeDuration }}. Threshold: 1s."
+
+      - alert: APIHighLatencyP99
+        expr: |
+          histogram_quantile(0.99,
+            sum(rate(http_request_duration_seconds_bucket[5m])) by (le, handler)
+          ) > 3
+        for: 5m
+        labels:
+          severity: critical
+          team: backend
+        annotations:
+          summary: "API P99 latency exceeds 3 seconds"
+          description: "P99 latency for {{ $labels.handler }} is {{ $value | humanizeDuration }}. Threshold: 3s."
+
+      - alert: APIDown
+        expr: up{job="empoderamiento-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          team: backend
+        annotations:
+          summary: "API is down"
+          description: "The empoderamiento API has been unreachable for more than 1 minute."
+
+      - alert: APIHighRequestsPerSecond
+        expr: |
+          sum(rate(http_requests_total[1m])) by (job) > 100
+        for: 5m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "High request rate to API"
+          description: "API is receiving {{ $value | humanize }} requests per second. This could indicate abnormal traffic."
+
+  - name: clinical_metrics
+    interval: 30s
+    rules:
+      - alert: HighCriticalGlucoseAlertFailureRate
+        expr: |
+          sum(rate(clinical_glucose_alerts_total{level="critical", status="failed"}[10m]))
+          / sum(rate(clinical_glucose_alerts_total{level="critical"}[10m])) > 0.1
+        for: 5m
+        labels:
+          severity: critical
+          team: clinical
+        annotations:
+          summary: "Critical glucose alert failure rate > 10%"
+          description: "More than 10% of critical alerts failed to send in the last 10 minutes."
+
+      - alert: NoCGMReadingsProcessed
+        expr: |
+          sum(rate(clinical_cgm_readings_processed_total[30m])) == 0
+        for: 30m
+        labels:
+          severity: warning
+          team: clinical
+        annotations:
+          summary: "No CGM readings processed in 30 minutes"
+          description: "No CGM readings have been processed in the last 30 minutes. Check CGM data ingestion."
+
+      - alert: LLMHighErrorRate
+        expr: |
+          sum(rate(clinical_llm_calls_total{status="error"}[10m]))
+          / sum(rate(clinical_llm_calls_total[10m])) > 0.2
+        for: 5m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "LLM error rate exceeds 20%"
+          description: "More than 20% of LLM calls are failing. Current error rate: {{ $value | humanizePercentage }}."
+
+      - alert: LLMLatencyHigh
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(clinical_llm_latency_seconds_bucket[10m])) by (le)
+          ) > 10
+        for: 10m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "LLM P95 latency exceeds 10 seconds"
+          description: "LLM P95 latency is {{ $value | humanizeDuration }}. Threshold: 10s."
+
+      - alert: LLMCacheHitRateLow
+        expr: |
+          sum(rate(llm_cache_hits_total[1h]))
+          / (sum(rate(llm_cache_hits_total[1h])) + sum(rate(llm_cache_misses_total[1h]))) < 0.3
+        for: 2h
+        labels:
+          severity: info
+          team: backend
+        annotations:
+          summary: "LLM cache hit rate below 30%"
+          description: "LLM cache hit rate is {{ $value | humanizePercentage }}. Consider reviewing cache key strategy."
+
+      - alert: LLMNoCalls
+        expr: |
+          sum(rate(clinical_llm_calls_total[1h])) == 0
+        for: 4h
+        labels:
+          severity: info
+          team: backend
+        annotations:
+          summary: "No LLM calls in the last 4 hours"
+          description: "No LLM calls have been made in the last 4 hours. AI insights may be unavailable."
+
+      - alert: WebSocketConnectionsHigh
+        expr: |
+          sum(rate(websocket_connections_total[5m])) by (job) > 500
+        for: 10m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "High number of WebSocket connections"
+          description: "More than 500 WebSocket connections established in the last 5 minutes."
+
+  - name: redis_metrics
+    interval: 30s
+    rules:
+      - alert: RedisConnectionErrors
+        expr: |
+          sum(rate(redis_operations_total{status="error"}[5m])) > 10
+        for: 3m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "High Redis connection error rate"
+          description: "Redis operations are failing at a high rate: {{ $value }} errors/s."
+
+      - alert: RedisHighMemoryUsage
+        expr: redis_memory_used_bytes / redis_memory_max_bytes > 0.9
+        for: 5m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "Redis memory usage above 90%"
+          description: "Redis memory usage is at {{ $value | humanizePercentage }}. Max memory policy may trigger eviction."
+
+  - name: auth_security
+    interval: 30s
+    rules:
+      - alert: HighTokenIssuanceRate
+        expr: |
+          sum(rate(auth_tokens_total[1m])) > 50
+        for: 10m
+        labels:
+          severity: warning
+          team: security
+        annotations:
+          summary: "Abnormal token issuance rate"
+          description: "Token issuance rate is unusually high: {{ $value }}/s. This could indicate brute-force or credential stuffing attack."
+
+      - alert: APIHigh4xxRate
+        expr: |
+          sum(rate(http_requests_total{status_group="4xx"}[5m]))
+          / sum(rate(http_requests_total[5m])) > 0.3
+        for: 5m
+        labels:
+          severity: warning
+          team: security
+        annotations:
+          summary: "High 4xx error rate"
+          description: "4xx error rate is {{ $value | humanizePercentage }}. This could indicate invalid requests or auth failures."

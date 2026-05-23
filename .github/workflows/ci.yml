@@ -1,0 +1,382 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+env:
+  PYTHON_VERSION: '3.11'
+  NODE_VERSION: '20'
+  DOCKER_BUILDKIT: 1
+
+jobs:
+  # ──────────────────────────── Backend ────────────────────────────
+
+  backend-test:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: test_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 3
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+          cache-dependency-path: empoderamiento_saludable/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r empoderamiento_saludable/requirements.txt
+          pip install pytest pytest-asyncio pytest-cov httpx
+
+      - name: Run tests
+        working-directory: ./empoderamiento_saludable
+        run: |
+          pytest tests/ -v --cov=app --cov-report=xml --cov-report=term-missing -x
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        with:
+          files: ./empoderamiento_saludable/coverage.xml
+          fail_ci_if_error: false
+
+  backend-build:
+    name: Backend Docker Build
+    runs-on: ubuntu-latest
+    needs: [backend-test]
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push backend image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./empoderamiento_saludable
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}/api:${{ github.sha }}
+            ghcr.io/${{ github.repository }}/api:latest
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+          build-args: |
+            PYTHONDONTWRITEBYTECODE=1
+            PYTHONUNBUFFERED=1
+
+  # ──────────────────────────── Frontend ───────────────────────────
+
+  frontend-test:
+    name: Frontend Tests / Lint / Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: ./frontend
+        run: npm ci
+
+      - name: Lint
+        working-directory: ./frontend
+        run: npm run lint || true
+
+      - name: TypeScript check
+        working-directory: ./frontend
+        run: npx tsc --noEmit
+
+      - name: Build
+        working-directory: ./frontend
+        run: npm run build
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/.next/
+          retention-days: 7
+
+  frontend-build:
+    name: Frontend Docker Build
+    runs-on: ubuntu-latest
+    needs: [frontend-test]
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push frontend image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./frontend
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}/frontend:${{ github.sha }}
+            ghcr.io/${{ github.repository }}/frontend:latest
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+  # ──────────────────────────── Deploy ────────────────────────────
+
+  # ──────────────────────────── Secrets validation ────────────────
+  validate-secrets:
+    name: Validate Required Secrets
+    runs-on: ubuntu-latest
+    needs: [backend-build, frontend-build]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment: production
+    steps:
+      - name: Check all required secrets are set
+        run: |
+          MISSING=()
+
+          [ -z "${{ secrets.JWT_SECRET }}" ]          && MISSING+=("JWT_SECRET")
+          [ -z "${{ secrets.ENCRYPTION_KEY }}" ]      && MISSING+=("ENCRYPTION_KEY")
+          [ -z "${{ secrets.ANTHROPIC_API_KEY }}" ]   && MISSING+=("ANTHROPIC_API_KEY")
+          [ -z "${{ secrets.POSTGRES_PASSWORD }}" ]   && MISSING+=("POSTGRES_PASSWORD")
+          [ -z "${{ secrets.VAPID_PRIVATE_KEY }}" ]   && MISSING+=("VAPID_PRIVATE_KEY")
+          [ -z "${{ secrets.VAPID_PUBLIC_KEY }}" ]    && MISSING+=("VAPID_PUBLIC_KEY")
+          [ -z "${{ secrets.DEPLOY_HOST }}" ]         && MISSING+=("DEPLOY_HOST")
+          [ -z "${{ secrets.DEPLOY_USER }}" ]         && MISSING+=("DEPLOY_USER")
+          [ -z "${{ secrets.DEPLOY_SSH_KEY }}" ]      && MISSING+=("DEPLOY_SSH_KEY")
+
+          if [ ${#MISSING[@]} -gt 0 ]; then
+            echo "ERROR: Los siguientes secretos no están configurados en GitHub Actions:"
+            for s in "${MISSING[@]}"; do echo "  - $s"; done
+            echo ""
+            echo "Configúralos en: Settings → Secrets and variables → Actions"
+            echo "Ver docs/secrets-management.md para instrucciones de generación."
+            exit 1
+          fi
+
+          echo "Todos los secretos requeridos están configurados."
+
+      - name: Validate ENCRYPTION_KEY length
+        run: |
+          KEY="${{ secrets.ENCRYPTION_KEY }}"
+          if [ ${#KEY} -lt 32 ]; then
+            echo "ERROR: ENCRYPTION_KEY tiene ${#KEY} caracteres. Debe tener exactamente 32."
+            exit 1
+          fi
+          echo "ENCRYPTION_KEY: longitud válida (${#KEY} chars)"
+
+      - name: Validate JWT_SECRET length
+        run: |
+          KEY="${{ secrets.JWT_SECRET }}"
+          if [ ${#KEY} -lt 32 ]; then
+            echo "ERROR: JWT_SECRET tiene ${#KEY} caracteres. Mínimo 32."
+            exit 1
+          fi
+          echo "JWT_SECRET: longitud válida (${#KEY} chars)"
+
+  deploy:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: [validate-secrets]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Create production .env from secrets
+        run: |
+          cat > .env.production << EOF
+          POSTGRES_USER=postgres
+          POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }}
+          POSTGRES_DB=empoderamiento_db
+          JWT_SECRET=${{ secrets.JWT_SECRET }}
+          SECRET_KEY=${{ secrets.JWT_SECRET }}
+          ENCRYPTION_KEY=${{ secrets.ENCRYPTION_KEY }}
+          ANTHROPIC_API_KEY=${{ secrets.ANTHROPIC_API_KEY }}
+          VAPID_PRIVATE_KEY=${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_PUBLIC_KEY=${{ secrets.VAPID_PUBLIC_KEY }}
+          FHIR_SERVER_URL=https://hapi.fhir.org/baseR4
+          APP_ENV=production
+          DEBUG=false
+          CORS_ORIGINS=https://empoderamientosaludable.com
+          EOF
+          echo "Archivo .env.production generado (sin valores en logs)"
+
+      - name: Deploy to server
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          envs: |
+            JWT_SECRET,
+            ENCRYPTION_KEY,
+            ANTHROPIC_API_KEY,
+            POSTGRES_PASSWORD,
+            VAPID_PRIVATE_KEY,
+            VAPID_PUBLIC_KEY
+          script: |
+            set -e
+            cd /opt/empoderamiento-saludable
+
+            echo "==> Actualizando código..."
+            git pull origin main
+
+            echo "==> Escribiendo .env de producción..."
+            cat > .env << ENVEOF
+            POSTGRES_USER=postgres
+            POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+            POSTGRES_DB=empoderamiento_db
+            JWT_SECRET=${JWT_SECRET}
+            SECRET_KEY=${JWT_SECRET}
+            ENCRYPTION_KEY=${ENCRYPTION_KEY}
+            ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+            VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY}
+            VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY}
+            FHIR_SERVER_URL=https://hapi.fhir.org/baseR4
+            APP_ENV=production
+            DEBUG=false
+            CORS_ORIGINS=https://empoderamientosaludable.com
+            ENVEOF
+            chmod 600 .env
+
+            echo "==> Pulling imágenes..."
+            docker pull ghcr.io/${{ github.repository }}/api:${{ github.sha }}
+            docker pull ghcr.io/${{ github.repository }}/frontend:${{ github.sha }}
+
+            docker tag ghcr.io/${{ github.repository }}/api:${{ github.sha }} ghcr.io/${{ github.repository }}/api:latest
+            docker tag ghcr.io/${{ github.repository }}/frontend:${{ github.sha }} ghcr.io/${{ github.repository }}/frontend:latest
+
+            echo "==> Reiniciando servicios..."
+            docker compose -f docker-compose.yml up -d --remove-orphans
+
+            echo "==> Esperando health check..."
+            sleep 20
+            curl -f https://empoderamientosaludable.com/health || exit 1
+
+            echo "==> Limpiando imágenes antiguas..."
+            docker image prune -f
+
+            echo "==> Deploy completado exitosamente"
+
+      - name: Clean up local .env.production
+        if: always()
+        run: rm -f .env.production
+
+      - name: Notify deployment
+        if: always()
+        uses: slackapi/slack-github-action@v1
+        with:
+          payload: |
+            {
+              "text": "Deployment ${{ job.status }}: ${{ github.repository }}@${{ github.sha }}"
+            }
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_WEBHOOK_TYPE: INCOMING_WEBHOOK
+
+  # ──────────────────────────── Security scan ─────────────────────
+
+  security-scan:
+    name: Security Scan
+    runs-on: ubuntu-latest
+    needs: [backend-test, frontend-test]
+    if: github.event_name == 'push'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run Trivy vulnerability scanner on backend
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: ./empoderamiento_saludable
+          format: 'sarif'
+          output: 'trivy-results-backend.sarif'
+
+      - name: Upload Trivy results to GitHub Security tab
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-results-backend.sarif
+          category: backend
+
+      - name: Run Trivy on Docker image
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ghcr.io/${{ github.repository }}/api:latest
+          format: 'sarif'
+          output: 'trivy-results-image.sarif'
+        continue-on-error: true
+
+      - name: Upload image scan results
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: trivy-results-image.sarif
+          category: docker-image
+        continue-on-error: true

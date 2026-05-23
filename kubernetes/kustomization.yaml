@@ -1,0 +1,22 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: empoderamiento
+
+resources:
+  - namespaces.yaml
+  - secrets.yaml
+  - deployments.yaml
+  - services.yaml
+  - hpa-pdb.yaml
+  - monitoring.yaml
+  - monitoring-exporters.yaml
+  - backups.yaml
+  - gcs-backup-secret.yaml
+  - cert-manager-issuer.yaml
+  - node-exporter.yaml
+  - grafana-config.yaml
+
+commonLabels:
+  app.kubernetes.io/name: empoderamiento
+  app.kubernetes.io/managed-by: kustomize

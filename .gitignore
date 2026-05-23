@@ -1,0 +1,104 @@
+# ============================================================
+# .gitignore — Empoderamiento Saludable
+# CRÍTICO: Ningún secreto debe llegar al repositorio
+# ============================================================
+
+# ── Archivos de entorno con secretos ──────────────────────────
+.env
+.env.local
+.env.production
+.env.production.local
+.env.staging
+.env.*.local
+*.env
+
+# Permitir solo el ejemplo (sin valores reales)
+!.env.example
+!empoderamiento_saludable/.env.example
+
+# ── Bases de datos locales ─────────────────────────────────────
+*.db
+*.sqlite
+*.sqlite3
+empoderamiento.db
+empoderamiento_test.db
+test_empoderamiento.db
+
+# ── Claves privadas y certificados ────────────────────────────
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.crt
+*.cer
+ssl/
+certs/
+
+# ── Python ────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+*.egg
+.venv/
+venv/
+env/
+ENV/
+.pytest_cache/
+.coverage
+.coveragerc
+htmlcov/
+*.joblib
+/tmp/glucose_model.joblib
+
+# ── Node / Frontend ───────────────────────────────────────────
+node_modules/
+.next/
+out/
+.nuxt/
+dist/
+.cache/
+*.tsbuildinfo
+frontend/.next/
+frontend/node_modules/
+frontend/test-results/
+frontend/playwright-report/
+
+# ── Docker ────────────────────────────────────────────────────
+docker-compose.override.yml
+
+# ── Kubernetes ────────────────────────────────────────────────
+# Nunca commitear secrets con valores reales
+kubernetes/.env
+kubernetes/secrets-values.yaml
+
+# ── Scripts de desarrollo local ───────────────────────────────
+run_server.cmd
+start_frontend.cmd
+create_demo_user.py
+check_db.py
+get_user.py
+
+# ── Logs ──────────────────────────────────────────────────────
+*.log
+logs/
+frontend_err.log
+
+# ── IDEs ──────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── Archivos de cobertura ─────────────────────────────────────
+coverage.xml
+coverage/

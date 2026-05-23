@@ -1,0 +1,18 @@
+version: '3.8'
+
+services:
+  locust:
+    image: locustio/locust:2.25.0
+    container_name: empoderamiento_locust
+    ports:
+      - "8089:8089"
+    volumes:
+      - ./locustfile.py:/mnt/locustfile.py
+    environment:
+      - LOCUST_HOST=https://empoderamientosaludable.com
+      - LOCUST_USERS=100
+      - LOCUST_SPAWN_RATE=10
+      - LOCUST_RUN_TIME=10m
+      - LOCUST_HEADLESS=false
+    command: -f /mnt/locustfile.py --web-host 0.0.0.0
+    restart: unless-stopped

@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: empoderamiento
+  labels:
+    app.kubernetes.io/name: empoderamiento
+    app.kubernetes.io/managed-by: kubectl
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoreo
+  labels:
+    app.kubernetes.io/name: monitoreo

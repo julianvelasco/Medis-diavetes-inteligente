@@ -1,0 +1,137 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-datasources
+  namespace: monitoreo
+  labels:
+    grafana_datasource: "1"
+data:
+  datasources.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        uid: prometheus
+        access: proxy
+        url: http://prometheus-svc.monitoreo.svc:9090
+        isDefault: true
+        editable: true
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards
+  namespace: monitoreo
+  labels:
+    grafana_dashboard: "1"
+data:
+  default.yaml: |
+    apiVersion: 1
+    providers:
+      - name: 'default'
+        orgId: 1
+        folder: ''
+        type: file
+        disableDeletion: false
+        editable: true
+        options:
+          path: /etc/grafana/provisioning/dashboards
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-definitions
+  namespace: monitoreo
+data:
+  api-overview.json: |
+    {
+      "dashboard": {
+        "title": "Empoderamiento Saludable - API Overview",
+        "uid": "api-overview",
+        "tags": ["empoderamiento", "api"],
+        "timezone": "browser",
+        "refresh": "30s",
+        "panels": [
+          {
+            "id": 1,
+            "title": "Request Rate (RPS)",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+            "targets": [
+              {
+                "expr": "rate(http_requests_total[5m])",
+                "legendFormat": "{{method}} {{path}}"
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "title": "Latency P50/P95/P99",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+            "targets": [
+              {"expr": "histogram_quantile(0.50, rate(http_request_duration_seconds_bucket[5m]))", "legendFormat": "P50"},
+              {"expr": "histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m]))", "legendFormat": "P95"},
+              {"expr": "histogram_quantile(0.99, rate(http_request_duration_seconds_bucket[5m]))", "legendFormat": "P99"}
+            ]
+          },
+          {
+            "id": 3,
+            "title": "Error Rate",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+            "targets": [
+              {"expr": "rate(http_requests_total{status=~\"5..\"}[5m]) / rate(http_requests_total[5m]) * 100", "legendFormat": "Error %"}
+            ]
+          },
+          {
+            "id": 4,
+            "title": "Glucose Observations Rate",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+            "targets": [
+              {"expr": "rate(clinical_glucose_observations_total[5m])", "legendFormat": "Glucose readings/min"}
+            ]
+          },
+          {
+            "id": 5,
+            "title": "Glucose Alerts by Level",
+            "type": "timeseries",
+            "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+            "targets": [
+              {"expr": "rate(clinical_glucose_alerts_total[5m])", "legendFormat": "{{level}}"}
+            ]
+          },
+          {
+            "id": 6,
+            "title": "LLM Cache Hit Rate",
+            "type": "gauge",
+            "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+            "targets": [
+              {"expr": "llm_cache_hits_total / (llm_cache_hits_total + llm_cache_misses_total) * 100", "legendFormat": "Cache Hit %"}
+            ]
+          },
+          {
+            "id": 7,
+            "title": "WebSocket Connections",
+            "type": "stat",
+            "gridPos": {"h": 4, "w": 6, "x": 0, "y": 24},
+            "targets": [
+              {"expr": "websocket_connections_total", "legendFormat": "Active WS Connections"}
+            ]
+          },
+          {
+            "id": 8,
+            "title": "API Health Status",
+            "type": "stat",
+            "gridPos": {"h": 4, "w": 6, "x": 6, "y": 24},
+            "targets": [
+              {"expr": "up{job=\"api\"}", "legendFormat": "API Status"}
+            ]
+          }
+        ],
+        "templating": {"list": []},
+        "time": {"from": "now-1h", "to": "now"},
+        "schemaVersion": 30
+      }
+    }

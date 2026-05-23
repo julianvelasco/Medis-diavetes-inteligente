@@ -1,0 +1,82 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgres-backup
+  namespace: empoderamiento
+spec:
+  schedule: "0 2 * * *" # Todos los días a las 2:00 AM
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: postgres-backup
+              image: google/cloud-sdk:alpine
+              env:
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: api-secrets
+                      key: POSTGRES_PASSWORD
+                - name: GCS_BUCKET_NAME
+                  valueFrom:
+                    secretKeyRef:
+                      name: gcs-backup-secret
+                      key: GCS_BUCKET_NAME
+              command:
+                - /bin/bash
+                - -c
+                - |
+                  # Instalar cliente de postgres
+                  apk add --no-cache postgresql16-client
+
+                  # Autenticar con GCS
+                  gcloud auth activate-service-account --key-file=/etc/gcp/gcs-service-account.json
+                  
+                  FILENAME="backup-$(date +%Y%m%d%H%M%S).sql.gz"
+                  LOCAL_PATH="/backups/$FILENAME"
+                  GCS_PATH="gs://$GCS_BUCKET_NAME/$FILENAME"
+
+                  echo "Starting backup to $LOCAL_PATH..."
+                  pg_dump -h postgres-svc -U postgres empoderamiento_db | gzip > $LOCAL_PATH
+                  
+                  echo "Uploading to $GCS_PATH..."
+                  gsutil cp $LOCAL_PATH $GCS_PATH
+                  
+                  if [ $? -eq 0 ]; then
+                    echo "Backup uploaded successfully to GCS."
+                    # Limpiar backups locales de más de 3 días (mantenemos algunos locales por rapidez)
+                    find /backups -type f -mtime +3 -delete
+                  else
+                    echo "ERROR: GCS upload failed!"
+                    exit 1
+                  fi
+              volumeMounts:
+                - name: backup-storage
+                  mountPath: /backups
+                - name: gcs-key
+                  mountPath: /etc/gcp
+                  readOnly: true
+          restartPolicy: OnFailure
+          volumes:
+            - name: backup-storage
+              persistentVolumeClaim:
+                claimName: postgres-backup-pvc
+            - name: gcs-key
+              secret:
+                secretName: gcs-backup-secret
+                items:
+                  - key: gcs-service-account.json
+                    path: gcs-service-account.json
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-backup-pvc
+  namespace: empoderamiento
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 50Gi
