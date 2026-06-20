@@ -102,3 +102,6 @@ desktop.ini
 # ── Archivos de cobertura ─────────────────────────────────────
 coverage.xml
 coverage/
+
+# ── Kiro / Agent spec ──────────────────────────────────────────
+.kiro/
