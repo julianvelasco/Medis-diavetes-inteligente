@@ -56,6 +56,7 @@ export function useGlucose() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["glucose-history"] });
       queryClient.invalidateQueries({ queryKey: ["glucose-alert"] });
+      queryClient.invalidateQueries({ queryKey: ["glucose-trends"] });
     },
   });
 

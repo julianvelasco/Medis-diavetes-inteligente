@@ -8,6 +8,7 @@ from sqlalchemy import select
 from app.core.deps import get_db, get_current_user
 from app.core.config import settings
 from app.models.user import User
+from app.services.push_notifications import broadcast_to_user_subscriptions
 
 router = APIRouter(tags=["notifications"])
 
@@ -123,5 +124,17 @@ async def send_test_notification(
 ):
     push_subs = getattr(current_user, "push_subscriptions", []) or []
     if not push_subs:
-        raise HTTPException(status_code=400, detail="No hay suscripcion push activa")
-    return {"message": "Notificacion de prueba enviada"}
+        raise HTTPException(status_code=400, detail="No hay suscripción push activa en tu cuenta. Regístrala primero en la sección de notificaciones.")
+    
+    payload = {
+        "title": "Prueba de Recordatorios Medi ⏰",
+        "body": "¡Tu suscripción está activa! Recibirás notificaciones automáticas para tus mediciones de glucosa y medicinas.",
+        "icon": "/icons/icon-192.png",
+        "badge": "/icons/badge-72.png",
+        "tag": "medi-test",
+        "data": {
+            "url": "/dashboard/medications",
+        }
+    }
+    await broadcast_to_user_subscriptions(push_subs, payload)
+    return {"message": "Notificación de prueba enviada exitosamente"}

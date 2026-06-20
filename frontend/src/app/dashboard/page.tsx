@@ -1,4 +1,5 @@
 "use client";
+import { useState } from "react";
 import { ProtectedRoute } from "@/components/ui/ProtectedRoute";
 import { MainLayout } from "@/components/ui/MainLayout";
 import { useGlucose } from "@/hooks/useGlucose";
@@ -67,6 +68,115 @@ function SummaryCard({ title, value, unit, subtitle, icon: Icon, colorClass, tre
   );
 }
 
+function QuickAddGlucoseCard() {
+  const { addReading, isAdding } = useGlucose();
+  const [value, setValue] = useState("");
+  const [mealContext, setMealContext] = useState("fasting");
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSuccess(false);
+
+    const numValue = parseFloat(value);
+    if (isNaN(numValue) || numValue <= 0 || numValue > 600) {
+      setError("Por favor ingresa un valor de glucosa válido entre 1 y 600 mg/dL.");
+      return;
+    }
+
+    try {
+      await addReading(numValue, mealContext);
+      setSuccess(true);
+      setValue("");
+      setTimeout(() => setSuccess(false), 3000);
+    } catch (err: any) {
+      setError(err?.response?.data?.detail || "Error al registrar la lectura. Inténtalo de nuevo.");
+    }
+  };
+
+  return (
+    <div className="glass-card mb-8 bg-white/80 border border-slate-100 relative overflow-hidden transition-all duration-300 shadow-sm hover:shadow-md p-5 rounded-2xl animate-fade-in">
+      <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-teal-500" />
+      
+      <form onSubmit={handleSubmit} className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-center gap-3 shrink-0">
+          <div className="p-2 bg-teal-50 text-teal-600 rounded-xl">
+            <Droplets size={20} className="animate-pulse" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider">Registro Rápido</h3>
+            <p className="text-[11px] text-slate-400 font-medium">Añade tu nivel de glucosa actual</p>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1 max-w-2xl">
+          <div className="relative flex-1">
+            <input
+              type="number"
+              placeholder="Valor de glucosa"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              disabled={isAdding}
+              className="w-full pl-4 pr-16 py-2.5 bg-slate-50 border border-slate-200 focus:border-teal-500 rounded-xl outline-none text-sm font-semibold text-slate-800 transition-all placeholder:text-slate-400"
+            />
+            <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+              mg/dL
+            </span>
+          </div>
+
+          <div className="flex-1">
+            <select
+              value={mealContext}
+              onChange={(e) => setMealContext(e.target.value)}
+              disabled={isAdding}
+              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 focus:border-teal-500 rounded-xl outline-none text-sm font-semibold text-slate-700 transition-all appearance-none cursor-pointer"
+              style={{
+                backgroundImage: `url("data:image/svg+xml;utf8,<svg fill='%2364748b' height='24' viewBox='0 0 24 24' width='24' xmlns='http://www.w3.org/2000/svg'><path d='M7 10l5 5 5-5z'/></svg>")`,
+                backgroundPosition: 'right 12px center',
+                backgroundRepeat: 'no-repeat',
+                backgroundSize: '18px',
+                paddingRight: '36px'
+              }}
+            >
+              <option value="fasting">En ayunas</option>
+              <option value="preprandial">Antes de comer (Preprandial)</option>
+              <option value="postprandial">Después de comer (Postprandial)</option>
+              <option value="bedtime">Antes de dormir</option>
+            </select>
+          </div>
+
+          <button
+            type="submit"
+            disabled={isAdding || !value}
+            className="sm:w-32 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl font-bold text-sm shadow-md shadow-teal-100 hover:shadow-lg transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:shadow-none"
+          >
+            {isAdding ? (
+              <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+            ) : (
+              "Registrar"
+            )}
+          </button>
+        </div>
+      </form>
+
+      {error && (
+        <div className="mt-3 flex items-center gap-2 text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-100 rounded-lg p-2.5 animate-fade-in">
+          <AlertTriangle size={14} />
+          {error}
+        </div>
+      )}
+      {success && (
+        <div className="mt-3 flex items-center gap-2 text-xs font-semibold text-emerald-600 bg-emerald-50 border border-emerald-100 rounded-lg p-2.5 animate-fade-in">
+          <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
+          ¡Lectura registrada con éxito! Tus métricas se han actualizado.
+        </div>
+      )}
+    </div>
+  );
+}
+
 function DashboardContent() {
   const { user } = useAuthStore();
   const { latestGlucose, latestAlert, history, trendsData, historyLoading } = useGlucose();
@@ -96,6 +206,8 @@ function DashboardContent() {
           Aquí tienes un resumen detallado de tu salud metabólica hoy.
         </p>
       </div>
+
+      <QuickAddGlucoseCard />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-10">
         <SummaryCard 

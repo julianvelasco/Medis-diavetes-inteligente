@@ -3,6 +3,7 @@
 import { LineChart as ChartIcon, TrendingUp, TrendingDown, Minus, Activity, Target, Zap } from "lucide-react";
 import { GlucoseChart } from "./GlucoseChart";
 import { clsx } from "clsx";
+import { useState } from "react";
 
 interface GlucoseData {
   timestamp: string;
@@ -25,6 +26,26 @@ export function GlucoseDashboard({
   estimatedHbA1c,
   standardDeviation,
 }: GlucoseDashboardProps) {
+  const [selectedPeriod, setSelectedPeriod] = useState<"24h" | "7d" | "30d">("24h");
+
+  const filteredData = data.filter((d) => {
+    const readingDate = new Date(d.timestamp);
+    const now = new Date();
+    if (selectedPeriod === "24h") {
+      return now.getTime() - readingDate.getTime() <= 24 * 60 * 60 * 1000;
+    }
+    if (selectedPeriod === "7d") {
+      return now.getTime() - readingDate.getTime() <= 7 * 24 * 60 * 60 * 1000;
+    }
+    if (selectedPeriod === "30d") {
+      return now.getTime() - readingDate.getTime() <= 30 * 24 * 60 * 60 * 1000;
+    }
+    return true;
+  });
+
+  const sortedData = [...filteredData].sort(
+    (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
+  );
   const getTrendIcon = (trend: string | undefined) => {
     if (!trend) return <Minus className="w-4 h-4" />;
     if (trend === "rising" || trend === "climbing") return <TrendingUp className="w-4 h-4" />;
@@ -115,29 +136,57 @@ export function GlucoseDashboard({
 
       {/* Gráfico principal */}
       <div className="p-6 rounded-3xl bg-slate-50 border border-slate-100">
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
           <div className="flex items-center gap-2">
             <div className="p-2 bg-white rounded-xl shadow-sm text-teal-600">
               <ChartIcon size={18} />
             </div>
-            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">Historial 24 Horas</h3>
+            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
+              {selectedPeriod === "24h" ? "Tendencias 24 Horas" : selectedPeriod === "7d" ? "Tendencias 7 Días" : "Tendencias 30 Días"}
+            </h3>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-2">Rangos:</span>
-            <div className="flex items-center gap-4">
-              <div className="flex items-center gap-1.5">
-                <div className="w-2 h-2 rounded-full bg-emerald-500" />
-                <span className="text-[10px] font-bold text-slate-600">En rango</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <div className="w-2 h-2 rounded-full bg-rose-500" />
-                <span className="text-[10px] font-bold text-slate-600">Fuera de rango</span>
-              </div>
-            </div>
+          
+          <div className="flex items-center gap-1 bg-slate-200/50 p-1 rounded-lg">
+            <button
+              onClick={() => setSelectedPeriod("24h")}
+              type="button"
+              className={clsx(
+                "px-3 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer",
+                selectedPeriod === "24h"
+                  ? "bg-white text-slate-900 shadow-sm"
+                  : "text-slate-400 hover:text-slate-600"
+              )}
+            >
+              24 Horas
+            </button>
+            <button
+              onClick={() => setSelectedPeriod("7d")}
+              type="button"
+              className={clsx(
+                "px-3 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer",
+                selectedPeriod === "7d"
+                  ? "bg-white text-slate-900 shadow-sm"
+                  : "text-slate-400 hover:text-slate-600"
+              )}
+            >
+              7 Días
+            </button>
+            <button
+              onClick={() => setSelectedPeriod("30d")}
+              type="button"
+              className={clsx(
+                "px-3 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer",
+                selectedPeriod === "30d"
+                  ? "bg-white text-slate-900 shadow-sm"
+                  : "text-slate-400 hover:text-slate-600"
+              )}
+            >
+              30 Días
+            </button>
           </div>
         </div>
         <div className="h-[300px] w-full">
-          <GlucoseChart data={data} period="24h" />
+          <GlucoseChart data={sortedData} period={selectedPeriod} />
         </div>
       </div>
     </div>

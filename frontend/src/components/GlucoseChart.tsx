@@ -129,10 +129,39 @@ export function GlucoseChart({ data, period = "24h" }: GlucoseChartProps) {
             cursor={{ stroke: "#0D9488", strokeWidth: 1, strokeDasharray: "4 4" }}
           />
 
+          {/* Rango Crítico Bajo (<54 mg/dL) */}
+          <ReferenceArea
+            y1={yMin}
+            y2={THRESHOLDS.critical_low}
+            fill="#EF4444"
+            fillOpacity={0.04}
+          />
+          {/* Rango Bajo / Alerta Baja (54-70 mg/dL) */}
+          <ReferenceArea
+            y1={THRESHOLDS.critical_low}
+            y2={THRESHOLDS.warning_low}
+            fill="#F59E0B"
+            fillOpacity={0.04}
+          />
+          {/* Rango Objetivo (70-180 mg/dL) */}
           <ReferenceArea
             y1={THRESHOLDS.warning_low}
             y2={THRESHOLDS.warning_high}
             fill="#10B981"
+            fillOpacity={0.04}
+          />
+          {/* Rango Alto / Alerta Alta (180-250 mg/dL) */}
+          <ReferenceArea
+            y1={THRESHOLDS.warning_high}
+            y2={THRESHOLDS.critical_high}
+            fill="#F59E0B"
+            fillOpacity={0.03}
+          />
+          {/* Rango Crítico Alto (>250 mg/dL) */}
+          <ReferenceArea
+            y1={THRESHOLDS.critical_high}
+            y2={yMax}
+            fill="#EF4444"
             fillOpacity={0.03}
           />
 

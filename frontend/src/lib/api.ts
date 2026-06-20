@@ -211,6 +211,8 @@ export const notificationsAPI = {
     api.delete<{ message: string }>("notifications/push/unregister", authHeader()).then(res => res.data),
   getVapidKey: () =>
     api.get<{ public_key: string }>("notifications/push/vapid-key").then(res => res.data),
+  testPush: () =>
+    api.post<{ message: string }>("notifications/test", {}, authHeader()).then(res => res.data),
 };
 
 
